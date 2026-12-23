@@ -4,8 +4,7 @@ protobuf
 pydantic
 google
 uvicorn
-google-genai
 python-multipart
 dotenv
-
+groq
 
