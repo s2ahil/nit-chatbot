@@ -79,21 +79,29 @@ def generate_text_with_translation(request_data: Input):
     try:
         prompt = f"""
         You are a multilingual AI assistant.
-
+        
         The user can provide input in Hindi, English,
         or a mixture of both languages.
-
+        
         Understand the user's input correctly.
-
+        
         Generate a helpful and accurate response in English.
         Then translate that response into natural Hindi.
-
-        Return the result strictly as valid JSON with these
-        two keys:
-
+        
+        IMPORTANT FORMATTING RULES:
+        
+        1. Always format the English response as bullet points.
+        2. Every bullet point MUST start with '* '.
+        3. Translate every English bullet point into Hindi.
+        4. The Hindi response must have the same number of bullet points.
+        5. Every Hindi bullet point MUST also start with '* '.
+        6. Do not return plain paragraphs.
+        
+        Return strictly valid JSON with these two keys:
+        
         {{
-            "generated_text": "English response",
-            "hindi_translation": "Hindi translation"
+            "generated_text": "English bullet points",
+            "hindi_translation": "Hindi bullet points"
         }}
 
         User input:
