@@ -1,64 +1,137 @@
-from fastapi import FastAPI, Form, HTTPException
-from pydantic import BaseModel
-from typing import Annotated
-from mtranslate import translate
-from fastapi.middleware.cors import CORSMiddleware
-import google.generativeai as genai
-from dotenv import load_dotenv
-import os
-# Configure the GenAI library with your API key
 
+import os
+import json
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, Form, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+from google import genai
+
+# Load environment variables
 load_dotenv()
-os.getenv("GOOGLE_API_KEY")
-genai.configure(api_key=os.getenv("GOOGLE_API_KEY"))
-model = genai.GenerativeModel("gemini-2.5-flash")
+
+API_KEY = os.getenv("GOOGLE_API_KEY")
+
+if not API_KEY:
+    raise RuntimeError("GOOGLE_API_KEY is missing from .env file")
+
+# Initialize Gemini client
+client = genai.Client(api_key=API_KEY)
+
+MODEL_NAME = "gemini-2.5-flash"
 
 app = FastAPI()
 
+# CORS configuration
 app.add_middleware(
     CORSMiddleware,
+    allow_origins=["*"],  # Change to frontend URL in production
     allow_credentials=True,
-    allow_origins=["*"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
+
+# Request schema
+class Input(BaseModel):
+    request_data: str
+
+
+# Health check
 @app.get("/")
 def first():
     return {"message": "Hello, World!"}
 
+
+# Generate English response
 @app.post("/")
-def generate_text(request_data: Annotated[str, Form()]):
+def generate_text(request_data: str = Form(...)):
     try:
-        p = request_data
-        response = model.generate_content(p)
-        return {"generated_text": response.text}
+        response = client.models.generate_content(
+            model=MODEL_NAME,
+            contents=request_data
+        )
+
+        if not response.text:
+            raise HTTPException(
+                status_code=502,
+                detail="Gemini returned an empty response"
+            )
+
+        return {
+            "generated_text": response.text
+        }
+
+    except HTTPException:
+        raise
+
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error generating text: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error generating text: {str(e)}"
+        )
 
-class Input(BaseModel):
-    request_data: str
 
+# Generate English and Hindi responses
 @app.post("/json")
 def generate_text_with_translation(request_data: Input):
     try:
-        # Translate input prompt to English
-        prompt = request_data.request_data
-        translated_prompt = translate(prompt, "en")
-        
-        # Generate response
-        response = model.generate_content(translated_prompt)
-        english_text = response.text
-        
-        # Translate response to Hindi
-        hindi_translation = translate(english_text, "hi")
+        prompt = f"""
+        You are a multilingual AI assistant.
+
+        The user can provide input in Hindi, English,
+        or a mixture of both languages.
+
+        Understand the user's input correctly.
+
+        Generate a helpful and accurate response in English.
+        Then translate that response into natural Hindi.
+
+        Return the result strictly as valid JSON with these
+        two keys:
+
+        {{
+            "generated_text": "English response",
+            "hindi_translation": "Hindi translation"
+        }}
+
+        User input:
+        {request_data.request_data}
+        """
+
+        response = client.models.generate_content(
+            model=MODEL_NAME,
+            contents=prompt,
+            config={
+                "response_mime_type": "application/json"
+            }
+        )
+
+        if not response.text:
+            raise HTTPException(
+                status_code=502,
+                detail="Gemini returned an empty response"
+            )
+
+        result = json.loads(response.text)
 
         return {
-            "generated_text": english_text,
-            "hindi_translation": hindi_translation
+            "generated_text": result["generated_text"],
+            "hindi_translation": result["hindi_translation"]
         }
+
+    except HTTPException:
+        raise
+
+    except (json.JSONDecodeError, KeyError) as e:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Invalid response from Gemini: {str(e)}"
+        )
+
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error processing request: {str(e)}")
-
-
-
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error processing request: {str(e)}"
+        )

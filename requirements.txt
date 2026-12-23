@@ -4,8 +4,8 @@ protobuf
 pydantic
 google
 uvicorn
-google-generativeai
+google-genai
 python-multipart
-mtranslate
 dotenv
+
 
